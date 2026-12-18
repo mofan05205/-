@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>二手機收購比價</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--text:#1c1e21;--mute:#8a8f98;--line:#e3e6ea;--accent:#2563eb;--best:#15803d;--bestbg:#dcfce7;--warn:#b45309}
+@media (prefers-color-scheme:dark){:root{--bg:#111317;--card:#1b1e24;--text:#e8eaed;--mute:#8b919b;--line:#2c3038;--accent:#6aa0ff;--best:#4ade80;--bestbg:#14391f;--warn:#fbbf24}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 -apple-system,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif}
+main{max-width:900px;margin:0 auto;padding:20px 14px 60px}h1{font-size:22px;margin:0 0 4px}.sub{color:var(--mute);font-size:14px;margin:0 0 12px}
+.tabs{display:flex;gap:8px;margin-bottom:10px}.tabs button,.chips button{border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:999px;padding:6px 16px;font-size:15px;cursor:pointer}
+.tabs button.on,.chips button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+#q{width:100%;padding:14px 16px;font-size:18px;border:2px solid var(--line);border-radius:12px;background:var(--card);color:var(--text);outline:none}#q:focus{border-color:var(--accent)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0;align-items:center}.chips span{font-size:13px;color:var(--mute);margin-right:2px}.chips button{padding:4px 13px;font-size:14px}
+.wrap{overflow-x:auto;margin-top:12px;background:var(--card);border:1px solid var(--line);border-radius:12px}
+table{width:100%;border-collapse:collapse;min-width:520px}th,td{padding:10px 8px;text-align:center;border-bottom:1px solid var(--line);font-size:15px}
+th{font-size:13px;color:var(--mute);font-weight:600;white-space:nowrap}
+td.name{text-align:left;font-weight:600}td.name small{display:block;font-weight:400;color:var(--mute)}
+td.none{color:var(--mute);font-size:13px}td.best{background:var(--bestbg);color:var(--best);font-weight:700}
+td .g{display:block;font-size:12.5px;line-height:1.5;font-weight:400;white-space:nowrap}
+.warn{color:var(--warn)}.empty{padding:30px;text-align:center;color:var(--mute)}
+.note{font-size:13px;color:var(--mute);margin-top:14px}.status{margin-top:12px;font-size:13px;color:var(--mute)}.status a{color:var(--accent)}.status div{margin:2px 0}
+</style></head><body><main>
+<h1>二手機收購比價</h1>
+<p class="sub">輸入「機型＋容量」，例如 <b>16PRO 256</b>、<b>15 128</b>；平板可輸入 <b>Pro M4 11</b>。價格每天自動更新。</p>
+<div class="tabs" id="tabs"><button data-c="phone" class="on">手機</button><button data-c="pad">平板</button></div>
+<input id="q" type="search" placeholder="輸入關鍵字…" autocomplete="off" autofocus>
+<div class="chips" id="chips"></div>
+<div class="wrap"><table><thead id="head"></thead><tbody id="rows"></tbody></table></div>
+<p class="note">綠色為收購價最高的一家。各家的等級定義不一定相同，同樣是「A」不代表同樣成色，賣機前請點下方連結確認各家分級說明。「舊換新」折抵金額不是現金，沒有列入比價。實際收購價以門市當天報價為準。</p>
+<div class="status" id="status"></div>
+</main>
+<script>
+const STORES={bwz:"保衛站",qg:"Q哥",gphone:"機刻救援"};
+const CATN={phone:"手機",pad:"平板"};
+let D=null,cat="phone",grade=null,groups=[];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const norm=s=>s.toLowerCase().replace(/\s+/g,"").replace(/iphone|ipad/g,"");
+fetch("data.json?"+Date.now()).then(r=>r.json()).then(d=>{D=d;setCat("phone")}).catch(()=>{$("rows").innerHTML='<tr><td class="empty">讀取不到 data.json</td></tr>'});
+
+function gradeList(){
+  const set=[...new Set(D.records.filter(r=>r.cat===cat).map(r=>r.grade))];
+  return set.sort((a,b)=>(/^[A-F]$/.test(a)?0:1)-(/^[A-F]$/.test(b)?0:1)||a.localeCompare(b));
+}
+function setCat(c){
+  cat=c;
+  document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.c===c));
+  const gl=gradeList(); grade=gl.includes("A")?"A":(gl.includes("Wi-Fi")?"Wi-Fi":(gl[0]||"全部"));
+  const m=new Map();
+  D.records.filter(r=>r.cat===cat).forEach(r=>{
+    const k=r.model+"|"+r.cap;
+    if(!m.has(k))m.set(k,{model:r.model,cap:r.cap,cells:{}});
+    const g=m.get(k);(g.cells[r.store]=g.cells[r.store]||{})[r.grade]=r.price;
+  });
+  groups=[...m.values()];
+  buildChips();buildHead();buildStatus();render();
+}
+function buildChips(){
+  const gl=gradeList(); if(!gl.length){$("chips").innerHTML="";return}
+  $("chips").innerHTML="<span>"+(cat==="phone"?"等級":"版本")+"</span>"+["全部",...gl].map(g=>
+    `<button data-g="${esc(g)}" class="${g===grade?"on":""}">${esc(g==="全部"||cat==="pad"?g:g+"級")}</button>`).join("");
+  document.querySelectorAll("#chips button").forEach(b=>b.onclick=()=>{grade=b.dataset.g;buildChips();render()});
+}
+function cols(){return Object.keys(STORES).filter(s=>Object.values(D.sources).some(x=>x.store===s&&x.cat===cat))}
+function srcOf(s){return Object.values(D.sources).find(x=>x.store===s&&x.cat===cat)}
+function buildHead(){
+  $("head").innerHTML="<tr><th style='text-align:left'>機型／容量</th>"+cols().map(s=>{
+    const x=srcOf(s);const w=x&&x.status!=="ok"?" <span class='warn'>⚠</span>":"";return `<th>${STORES[s]}${w}</th>`}).join("")+"</tr>";
+}
+function buildStatus(){
+  $("status").innerHTML=Object.values(D.sources).map(s=>{
+    const f=s.fetched?s.fetched.replace("T"," ").slice(0,16):"從未成功";
+    const u=s.site_updated?`，站方標示 ${s.site_updated}`:"";
+    const e=s.status==="ok"?"":` <span class="warn">⚠ ${s.status==="stale"?"本次抓取失敗，顯示舊資料":"抓取失敗"}</span>`;
+    return `<div><a href="${esc(s.url)}" target="_blank" rel="noopener">${STORES[s.store]}${CATN[s.cat]}</a>：${s.count} 筆，抓取於 ${f}${u}${e}</div>`}).join("")+
+    `<div>整體產生時間：${esc(D.generated.replace("T"," "))}</div>`;
+}
+function render(){
+  if(!D)return;
+  const q=norm($("q").value), toks=$("q").value.trim().toLowerCase().split(/\s+/).filter(Boolean).map(norm);
+  let list=groups;
+  if(q){
+    list=groups.filter(g=>{const h=norm(g.model+g.cap);return h.includes(q)||(toks.length>1&&toks.every(t=>h.includes(t)))});
+    list.sort((a,b)=>a.model.length-b.model.length||norm(a.model+a.cap).indexOf(q)-norm(b.model+b.cap).indexOf(q));
+  }
+  list=list.slice(0,50);
+  const cs=cols();
+  if(!list.length){$("rows").innerHTML=`<tr><td colspan="${cs.length+1}" class="empty">沒有符合的項目</td></tr>`;return}
+  $("rows").innerHTML=list.map(g=>{
+    const prices=cs.map(s=>grade!=="全部"?(g.cells[s]||{})[grade]:null).filter(Boolean);
+    const max=prices.length>1?Math.max(...prices):null;
+    const tds=cs.map(s=>{
+      const c=g.cells[s];
+      if(grade==="全部"){
+        if(!c)return '<td class="none">未報價</td>';
+        return "<td>"+Object.keys(c).sort().map(k=>`<span class="g">${esc(k)} $${c[k].toLocaleString()}</span>`).join("")+"</td>";
+      }
+      const p=c&&c[grade];
+      if(!p)return '<td class="none">未報價</td>';
+      return `<td class="${p===max?"best":""}">$${p.toLocaleString()}</td>`;
+    }).join("");
+    return `<tr><td class="name">${esc(g.model)}<small>${esc(g.cap)}</small></td>${tds}</tr>`;
+  }).join("");
+}
+$("q").addEventListener("input",render);
+document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>D&&setCat(b.dataset.c));
+</script></body></html>
