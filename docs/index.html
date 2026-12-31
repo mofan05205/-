@@ -17,6 +17,13 @@ th{font-size:13px;color:var(--mute);font-weight:600;white-space:nowrap}
 td.name{text-align:left;font-weight:600}td.name small{display:block;font-weight:400;color:var(--mute)}
 td.none{color:var(--mute);font-size:13px}td.best{background:var(--bestbg);color:var(--best);font-weight:700}
 td .g{display:block;font-size:12.5px;line-height:1.5;font-weight:400;white-space:nowrap}
+.gbox{margin-top:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;font-size:14px}
+.gbox h3{font-size:14px;margin:0 0 6px}.gbox h3 small{color:var(--mute);font-weight:400}
+.gbox dl{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:0}.gbox dt{color:var(--mute);white-space:nowrap}.gbox dd{margin:0}
+.gbox details{margin-top:8px}.gbox summary{cursor:pointer;color:var(--accent);font-size:13px}
+.gbox .tw{overflow-x:auto;margin-top:8px}.gbox table{min-width:640px;font-size:13px}.gbox th,.gbox td{padding:6px;border:1px solid var(--line);text-align:left;vertical-align:top}
+.gbox th.sel,.gbox td.sel{background:var(--bestbg)}.gbox th:first-child{white-space:nowrap}
+.gbox .warnl{color:var(--warn);font-size:12.5px;margin-top:8px}
 .warn{color:var(--warn)}.empty{padding:30px;text-align:center;color:var(--mute)}
 .note{font-size:13px;color:var(--mute);margin-top:14px}.status{margin-top:12px;font-size:13px;color:var(--mute)}.status a{color:var(--accent)}.status div{margin:2px 0}
 </style></head><body><main>
@@ -25,6 +32,7 @@ td .g{display:block;font-size:12.5px;line-height:1.5;font-weight:400;white-space
 <div class="tabs" id="tabs"><button data-c="phone" class="on">手機</button><button data-c="pad">平板</button></div>
 <input id="q" type="search" placeholder="輸入關鍵字…" autocomplete="off" autofocus>
 <div class="chips" id="chips"></div>
+<div id="gbox"></div>
 <div class="wrap"><table><thead id="head"></thead><tbody id="rows"></tbody></table></div>
 <p class="note">綠色為收購價最高的一家。各家的等級定義不一定相同，同樣是「A」不代表同樣成色，賣機前請點下方連結確認各家分級說明。「舊換新」折抵金額不是現金，沒有列入比價。實際收購價以門市當天報價為準。</p>
 <div class="status" id="status"></div>
@@ -55,8 +63,32 @@ function setCat(c){
   groups=[...m.values()];
   buildChips();buildHead();buildStatus();render();
 }
+
+const GSRC="機刻救援";
+const GROWS=[["hw","硬體功能"],["scr","螢幕"],["look","外觀"],["bat","電池"],["cam","後鏡頭"],["other","其他"]];
+const GDATA={
+ A:{hw:"正常",scr:"顯示觸控正常、表面完美",look:"無使用痕跡、刮痕",bat:"循環次數低於200、健康度高於95%",cam:"功能正常（無入塵、黑點、黑斑）",other:"原盒裝配件完整"},
+ B:{hw:"正常",scr:"顯示觸控正常、表面細紋、更換過螢幕",look:"有使用痕跡、刮痕、敲傷",bat:"循環次數低於500、健康度86%~94%",cam:"功能正常（無入塵、黑點、黑斑）",other:"無原盒配件（缺一各-500元）、更換過原廠零件"},
+ C:{hw:"硬體功能一項異常",scr:"顯示觸控正常、表面刮痕、螢幕老化（粉、綠邊）",look:"多處刮傷、多處敲摔痕、磨損",bat:"循環次數高於501、健康度低於85%、非原廠電池、電池膨脹",cam:"入塵、黑點、黑斑、對焦異常、後鏡頭玻璃受損",other:"無原盒配件（缺一各-500元）、更換過原廠零件"},
+ D:{hw:"硬體功能兩項以上異常、臉部辨識或指紋異常、數據機韌體遺失、泡水受潮",scr:"支架分離、顯示觸控一項異常、螢幕破裂、非原廠螢幕、無原彩功能",look:"機身破裂、變形",bat:"—",cam:"—",other:"可供換新或購物金"},
+ E:{hw:"無法開機",scr:"無法測試功能",look:"機身破裂、變形",bat:"—",cam:"—",other:"可供換新或購物金"},
+ F:{hw:"無法開機",scr:"無法測試功能",look:"機身嚴重變形、破裂",bat:"—",cam:"—",other:"可供換新或購物金"}
+};
+const GNOTE="海外機一律扣 3,000 元";
+function buildGbox(){
+  const box=$("gbox");
+  if(cat!=="phone"){box.innerHTML="";return}
+  const g=GDATA[grade];
+  const one=g?`<h3>${esc(grade)} 級標準 <small>（${GSRC}）</small></h3><dl>`+GROWS.map(([k,n])=>`<dt>${n}</dt><dd>${esc(g[k])}</dd>`).join("")+"</dl>":"";
+  const L=Object.keys(GDATA);
+  const full=`<details${g?"":" open"}><summary>${g?"看完整等級對照表":"A～F 級完整對照表"}</summary><div class="tw"><table><tr><th></th>`+
+    L.map(l=>`<th class="${l===grade?"sel":""}">${l}</th>`).join("")+"</tr>"+
+    GROWS.map(([k,n])=>`<tr><th>${n}</th>`+L.map(l=>`<td class="${l===grade?"sel":""}">${esc(GDATA[l][k])}</td>`).join("")+"</tr>").join("")+
+    `</table></div></details>`;
+  box.innerHTML=`<div class="gbox">${one}${full}<div class="warnl">※ ${GNOTE}。這是${GSRC}的分級標準，其他店家的定義可能不同，以各店說明為準。</div></div>`;
+}
 function buildChips(){
-  const gl=gradeList(); if(!gl.length){$("chips").innerHTML="";return}
+  const gl=gradeList(); buildGbox(); if(!gl.length){$("chips").innerHTML="";return}
   $("chips").innerHTML="<span>"+(cat==="phone"?"等級":"版本")+"</span>"+["全部",...gl].map(g=>
     `<button data-g="${esc(g)}" class="${g===grade?"on":""}">${esc(g==="全部"||cat==="pad"?g:g+"級")}</button>`).join("");
   document.querySelectorAll("#chips button").forEach(b=>b.onclick=()=>{grade=b.dataset.g;buildChips();render()});
